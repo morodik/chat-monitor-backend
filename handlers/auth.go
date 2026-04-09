@@ -3,6 +3,7 @@ package handlers
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"log"
 	"net/http"
 	"os"
@@ -23,10 +24,6 @@ const (
 	AccessTokenDuration  = 15 * time.Minute   // access — короткий
 	RefreshTokenDuration = 7 * 24 * time.Hour // refresh — 7 дней
 )
-
-func init() {
-	Init()
-}
 
 func Init() {
 	if err := godotenv.Load(); err != nil {
@@ -278,13 +275,22 @@ func AuthMiddleware() gin.HandlerFunc {
 		token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
 			return jwtKey, nil
 		})
-		if err != nil || !token.Valid {
-			// Отдельно сообщаем об истечении — фронт отличает это от "невалидный токен"
-			if err != nil && err.Error() == jwt.ErrTokenExpired.Error() {
-				c.JSON(http.StatusUnauthorized, gin.H{"error": "Токен истёк", "code": "TOKEN_EXPIRED"})
+
+		if err != nil {
+			if errors.Is(err, jwt.ErrTokenExpired) {
+				c.JSON(http.StatusUnauthorized, gin.H{
+					"error": "Токен истёк",
+					"code":  "TOKEN_EXPIRED",
+				})
 			} else {
 				c.JSON(http.StatusUnauthorized, gin.H{"error": "Неверный токен"})
 			}
+			c.Abort()
+			return
+		}
+
+		if !token.Valid {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Неверный токен"})
 			c.Abort()
 			return
 		}

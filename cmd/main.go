@@ -16,6 +16,7 @@ func main() {
 	if err := godotenv.Load(); err != nil {
 		log.Println(".env не найден")
 	}
+	handlers.Init()
 
 	r := gin.New()
 	r.Use(gin.Logger())
@@ -25,18 +26,19 @@ func main() {
 
 	db.Init()
 
-	// Инициализация MinIO (не фатально если недоступен)
 	if err := handlers.InitMinio(); err != nil {
-		log.Printf("⚠️  MinIO недоступен: %v", err)
+		log.Printf("MinIO недоступен: %v", err)
 	}
 
-	// Публичные маршруты
+	// seo маршруты
+	r.GET("/sitemap.xml", handlers.Sitemap)
+	r.GET("/robots.txt", handlers.RobotsTxt)
+
 	r.POST("/register", handlers.Register)
 	r.POST("/login", handlers.Login)
 	r.POST("/logout", handlers.Logout)
 	r.POST("/refresh", handlers.RefreshToken)
 
-	// Защищённые маршруты
 	protected := r.Group("/api")
 	protected.Use(handlers.AuthMiddleware())
 	{
@@ -52,12 +54,13 @@ func main() {
 		protected.POST("/favorite-channels", handlers.AddFavorite)
 		protected.DELETE("/favorite-channels", handlers.RemoveFavorite)
 
-		// Отчёты сессий (объектное хранилище MinIO)
 		protected.POST("/session-report", handlers.SaveSessionReport)
 		protected.GET("/session-reports", handlers.GetSessionReports)
 		protected.DELETE("/session-reports/:name", handlers.DeleteSessionReport)
 
-		// Только для администратора
+		// Twitch API
+		protected.GET("/channel-info", handlers.GetChannelInfo)
+
 		admin := protected.Group("/admin")
 		admin.Use(handlers.RequireRole("admin"))
 		{

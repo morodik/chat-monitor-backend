@@ -19,7 +19,6 @@ func GetListeningHistory(c *gin.Context) {
 		return
 	}
 
-	// --- безопасное приведение ---
 	var userIDUint uint
 	switch v := userID.(type) {
 	case uint:
@@ -133,8 +132,13 @@ func AddFavorite(c *gin.Context) {
 	if err := db.DB.Create(&fav).Error; err != nil {
 		// Дубликат — возвращаем существующий
 		var existing models.FavoriteChannel
-		db.DB.Where("user_id = ? AND platform = ? AND nickname = ?", userID, payload.Platform, payload.Nickname).
+		//добавил обработку ошибки
+		err := db.DB.Where("user_id = ? AND platform = ? AND nickname = ?", userID, payload.Platform, payload.Nickname).
 			First(&existing)
+		if err == nil {
+			c.JSON(http.StatusOK, gin.H{"message": "уже в избранном"})
+			return
+		}
 
 		c.JSON(http.StatusOK, gin.H{
 			"id":       existing.ID,
